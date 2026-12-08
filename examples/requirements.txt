@@ -4,7 +4,7 @@ annotated-types==0.7.0
 anyio==4.14.2
 attrs==26.1.0
 Authlib==1.7.2
-certifi==2026.5.20
+certifi @ https://patch.socket.dev/patch/pypi/certifi/2026.5.20/0ba44221-1708-4998-a767-44d0c82edefc/8e2d6836-f1d1-4f65-ab74-91896742d8a8/certifi-2026.5.20-py3-none-any.whl#sha256=7dea07c4f89c8c57873a2ecbee759d443cecaa4f4e076b8db79747607f9d821e
 cffi==2.0.0
 charset-normalizer==3.4.7
 click==8.4.1
