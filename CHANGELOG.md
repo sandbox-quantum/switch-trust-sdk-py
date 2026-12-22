@@ -10,6 +10,46 @@ and `flintai-sdk-py`, the retired name it was published under for versions
 
 ## switch-trust-sdk-py
 
+### 1.2.1
+
+#### Changed
+
+- `ADKGuardrailsPlugin.before_model_callback` now sets the gateway `base_url`
+  on each request (plus the headers it already set), and `content_config` no
+  longer carries a `base_url`. google-adk 2.6+ rejects a `base_url` on an
+  agent's `generate_content_config`, which is why the `adk` extra was capped
+  below 2.6. `content_config` also no longer carries the guardrails headers.
+  Wiring is unchanged: keep passing `plugin.content_config` and
+  `plugin.before_model_callback` to the `Agent`, but `before_model_callback` is
+  now required, because without it traffic goes straight to the model.
+- The `adk` extra now requires `google-adk>=2.1,<2.17`, plus
+  `opentelemetry-api>=1.45.2,<1.45.3` on Python 3.11+ (the cap matches what
+  google-adk 2.14 to 2.16 allow), which fixes CVE-2026-114603
+  and CVE-2026-126360. google-adk releases before 2.14 cap `opentelemetry-api`
+  at 1.42.1, so the floor makes pip move to 2.14 or later on 3.11+, even in an
+  environment that already has an older release. Python 3.10 (where pip stops
+  at google-adk 2.13, since 2.14+ needs 3.11) keeps the vulnerable
+  `opentelemetry-api`.
+
+### 1.2.0
+
+#### Added
+
+- `ClaudeAgentSdkGuardrailsPlugin` (`switch_trust.plugins.claude_agent_sdk`) for
+  routing Claude Agent SDK one-shot `query()` traffic through the Switch Trust
+  guardrails proxy via `ANTHROPIC_BASE_URL`/`ANTHROPIC_CUSTOM_HEADERS`.
+  `ClaudeSDKClient` is not yet supported. The returned `env` clears
+  `CLAUDE_CODE_USE_VERTEX`/`_BEDROCK` (and the other provider-routing
+  variables) and `CLAUDE_CODE_OAUTH_TOKEN`, which would otherwise make the CLI
+  ignore `ANTHROPIC_BASE_URL` and skip guardrails.
+  `ClaudeAgentSdkGuardrailsPlugin.detect_block()` returns a `GuardrailBlock`
+  (policy and findings) from a blocked `query()`'s `AssistantMessage`,
+  `ResultMessage`, or `ResultError`.
+
+#### Changed
+
+- Removed `api.flintai.dev` and `app.flintai.dev` from the default gateway host allowlist.
+
 ### 1.1.1
 
 #### Changed

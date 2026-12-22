@@ -33,7 +33,7 @@ try:
 
     # total=False rather than NotRequired: typing.NotRequired is 3.11+ and the SDK
     # supports 3.10.
-    class _SwitchTrustAgentState(AgentState, total=False):  # type: ignore[misc]
+    class _SwitchTrustAgentState(AgentState, total=False):
         """Agent state with the middleware's private turn id.
 
         Checkpointed (not UntrackedValue) so a run resumed after an interrupt keeps

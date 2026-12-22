@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "switch-trust-sdk-py"
-version = "1.1.1"
+version = "1.2.1"
 description = "Lightweight SDK for routing AI agent LLM traffic through the Switch Trust guardrails proxy"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -37,16 +37,32 @@ openai = ["openai>=2.40.0,<3"]
 anthropic = ["anthropic>=0.105.2,<1"]
 genai = ["google-genai>=2.7,<3"]
 langchain = [
+    # LangChainGuardrailsMiddleware needs langchain.agents.middleware.AgentMiddleware
+    # and langchain.agents.create_agent, which come from the base `langchain`
+    # package itself, not from any of the provider-integration packages below.
     "langchain>=1.3,<2",
     "langchain-openai>=1.2,<2",
     "langchain-anthropic>=1.4,<2",
     "langchain-google-genai>=4.2,<5",
 ]
-adk = ["google-adk>=2.1,<2.6", "google-genai>=2.7,<3"]
+# google-adk 2.14+ is the first line that allows an opentelemetry-api free of
+# CVE-2026-114603 and CVE-2026-126360, and it requires Python 3.11+. Keep one
+# google-adk line: pip-compile --all-extras ignores markers and reports split
+# ranges as a conflict. The opentelemetry-api floor enforces the fix on 3.11+,
+# where an already installed google-adk below 2.14 would otherwise satisfy this.
+# The <2.17 and <1.45.3 caps are temporary: Socket blocks google-adk 2.17.x and
+# opentelemetry-api 1.46.x as recently published (2026-12-17). google-adk 2.14-2.16
+# already pins opentelemetry-api<=1.45.2.
+adk = [
+    "google-adk>=2.1,<2.17",
+    "opentelemetry-api>=1.45.2,<1.45.3; python_version >= '3.11'",
+    "google-genai>=2.7,<3",
+]
+claude-agent-sdk = ["claude-agent-sdk>=0.2.152,<1"]
 dotenv = ["python-dotenv>=1.2.2,<2"]
 dev = ["pytest>=9.0.3", "ruff>=0.15.15", "mypy>=2.1.0"]
 audit = ["build>=1.0", "twine>=6.0", "pip-licenses>=5.0", "cyclonedx-bom>=6.0", "pip-audit>=2.7", "pip-tools>=7.4"]
-all = ["switch-trust-sdk-py[openai,anthropic,genai,langchain,adk,dotenv,dev,audit]"]
+all = ["switch-trust-sdk-py[openai,anthropic,genai,langchain,adk,claude-agent-sdk,dotenv,dev,audit]"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -58,11 +74,3 @@ testpaths = ["tests"]
 strict = true
 warn_return_any = true
 warn_unused_configs = true
-
-[tool.ruff]
-target-version = "py310"
-line-length = 88
-
-[tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP"]
-ignore = ["E501"]

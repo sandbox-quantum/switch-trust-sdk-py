@@ -140,9 +140,7 @@ _ALLOWED_HOSTS_ENV_FALLBACK = "FLINTAI_ALLOWED_GATEWAY_HOSTS"
 # cannot silently receive provider/guardrails keys. Override via the env var
 # (comma-separated hosts). Loopback and the "*" wildcard are only honored when
 # allow_insecure_gateway=True is passed programmatically (never from env/.env).
-_DEFAULT_ALLOWED_GATEWAY_HOSTS: frozenset[str] = frozenset(
-    {"api.switchagents.ai", "api.flintai.dev", "app.flintai.dev"}
-)
+_DEFAULT_ALLOWED_GATEWAY_HOSTS: frozenset[str] = frozenset({"api.switchagents.ai"})
 
 
 def _validate_guardrails_params(
