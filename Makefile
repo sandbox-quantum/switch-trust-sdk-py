@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
 
-.PHONY: install install-dev test lint typecheck build clean release-audit license-check sbom vuln-scan secret-scan secret-scan-selftest lock-deps check-metadata
+.PHONY: install install-dev test lint typecheck build clean release-audit license-check sbom vuln-scan secret-scan secret-scan-selftest lock-deps check-metadata release-notes
 
 # ---------------------------------------------------------------------------
 # Development
@@ -63,8 +63,12 @@ check-metadata:
 	@echo ""
 
 # ---------------------------------------------------------------------------
-# Release audit (mirrors flintai-cli)
+# Release audit
 # ---------------------------------------------------------------------------
+
+release-notes:
+	@test -n "$(VERSION)" || { echo "usage: make release-notes VERSION=<version>" >&2; exit 2; }
+	@awk -v h="### $(VERSION)" '$$0 == h {f = 1; next} f && /^##?#? / {exit} f {print; if ($$0 ~ /[^[:space:]]/) n = 1} END {if (!n) {print "CHANGELOG.md has no text under " h > "/dev/stderr"; exit 1}}' CHANGELOG.md
 
 release-audit: check-metadata lock-deps license-check sbom vuln-scan secret-scan
 	@echo ""

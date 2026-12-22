@@ -76,14 +76,9 @@ def test_adk_plugin_creates_content_config(mock_genai_modules):
     switch_trust.register_plugin(plugin)
 
     assert plugin.content_config is not None
-    assert (
-        plugin.content_config.http_options.base_url
-        == "https://api.switchagents.ai/gemini/"
-    )
-    assert (
-        plugin.content_config.http_options.headers["X-FlintAI-API-Key"] == "grl_sk_test"
-    )
-    assert plugin.content_config.http_options.headers["X-LLM-API-Key"] == "AIzaSy_test"
+    assert plugin.content_config.http_options is None
+    assert plugin._base_headers["X-FlintAI-API-Key"] == "grl_sk_test"
+    assert plugin._base_headers["X-LLM-API-Key"] == "AIzaSy_test"
 
 
 def test_adk_plugin_simplified_flow(mock_genai_modules):
@@ -93,13 +88,8 @@ def test_adk_plugin_simplified_flow(mock_genai_modules):
         llm_api_key="AIzaSy_test",
     )
     assert plugin.content_config is not None
-    assert (
-        plugin.content_config.http_options.base_url
-        == "https://api.switchagents.ai/gemini/"
-    )
-    assert (
-        plugin.content_config.http_options.headers["X-FlintAI-API-Key"] == "grl_sk_test"
-    )
+    assert plugin.content_config.http_options is None
+    assert plugin._base_headers["X-FlintAI-API-Key"] == "grl_sk_test"
 
 
 class _UserConfig:
@@ -117,17 +107,13 @@ def test_adk_plugin_merges_user_content_config_into_clone(mock_genai_modules):
         llm_api_key="AIzaSy_test",
         content_config=user_config,
     )
-    # The clone carries the user settings plus guardrails http_options...
+    # The clone carries the user settings and no guardrails http_options...
     assert plugin.content_config is not user_config
-    assert (
-        plugin.content_config.http_options.base_url
-        == "https://api.switchagents.ai/gemini/"
-    )
-    assert (
-        plugin.content_config.http_options.headers["X-FlintAI-API-Key"] == "grl_sk_test"
-    )
+    assert plugin._base_url == "https://api.switchagents.ai/gemini/"
+    assert plugin._base_headers["X-FlintAI-API-Key"] == "grl_sk_test"
     assert plugin.content_config.temperature == 0.7
     assert plugin.content_config.top_p == 0.9
+    assert not hasattr(plugin.content_config, "http_options")
     # ...but the caller's object is left untouched.
     assert not hasattr(user_config, "http_options")
 
@@ -147,16 +133,10 @@ def test_adk_plugin_reused_content_config_not_cross_contaminated(mock_genai_modu
         content_config=shared,
     )
     assert plugin_a.content_config is not plugin_b.content_config
-    assert (
-        plugin_a.content_config.http_options.base_url
-        == "https://gw1.example.com/gemini/"
-    )
-    assert (
-        plugin_b.content_config.http_options.base_url
-        == "https://gw2.example.com/gemini/"
-    )
-    assert plugin_a.content_config.http_options.headers["X-FlintAI-API-Key"] == "grl_a"
-    assert plugin_b.content_config.http_options.headers["X-FlintAI-API-Key"] == "grl_b"
+    assert plugin_a._base_url == "https://gw1.example.com/gemini/"
+    assert plugin_b._base_url == "https://gw2.example.com/gemini/"
+    assert plugin_a._base_headers["X-FlintAI-API-Key"] == "grl_a"
+    assert plugin_b._base_headers["X-FlintAI-API-Key"] == "grl_b"
     assert not hasattr(shared, "http_options")
 
 
@@ -167,9 +147,7 @@ def test_adk_plugin_simplified_with_policy_id(mock_genai_modules):
         llm_api_key="AIzaSy_test",
         policy_id="pol-1",
     )
-    assert (
-        plugin.content_config.http_options.headers["X-Guardrails-Policy-Id"] == "pol-1"
-    )
+    assert plugin._base_headers["X-Guardrails-Policy-Id"] == "pol-1"
 
 
 def test_adk_plugin_on_init_with_constructor_config(mock_genai_modules, caplog):
@@ -234,9 +212,7 @@ def test_adk_plugin_openai_provider(mock_genai_modules):
     plugin = ADKGuardrailsPlugin()
     switch_trust.register_plugin(plugin)
 
-    assert (
-        plugin.content_config.http_options.base_url == "https://gw.example.com/openai/"
-    )
+    assert plugin._base_url == "https://gw.example.com/openai/"
 
 
 def test_on_model_error_structured_code_in_details(mock_adk_modules):
@@ -568,7 +544,8 @@ def test_before_model_callback_concurrent_requests_isolated(mock_genai_modules):
         api_key="grl_sk_test",
         llm_api_key="AIzaSy_test",
     )
-    shared_http_options = plugin.content_config.http_options
+    shared_http_options = MagicMock()
+    shared_http_options.headers = {"X-FlintAI-API-Key": "grl_sk_test"}
 
     req_a = MagicMock()
     req_a.config.http_options = shared_http_options
@@ -617,22 +594,18 @@ def test_before_model_callback_reused_config_agent_name_not_carried_over(
     assert llm_request.config.http_options.headers["X-Agent-Name"] == "search_agent"
 
 
-def test_before_model_callback_does_not_mutate_content_config_in_place(
+def test_before_model_callback_does_not_mutate_request_http_options_in_place(
     mock_genai_modules,
 ):
-    """Feeding the plugin's own content_config.http_options must not mutate it.
-
-    This is the one path where the write-back actually matters: the callback
-    builds a fresh http_options for the request and leaves the plugin's base
-    object (and its headers) untouched.
-    """
+    """The callback builds a fresh http_options and leaves the request's own untouched."""
     plugin = ADKGuardrailsPlugin(
         gateway_url="https://api.switchagents.ai",
         api_key="grl_sk_test",
         llm_api_key="AIzaSy_test",
     )
-    base_http_options = plugin.content_config.http_options
-    base_headers = base_http_options.headers
+    base_http_options = MagicMock()
+    base_headers = {"X-Custom": "1"}
+    base_http_options.headers = base_headers
 
     llm_request = MagicMock()
     llm_request.config.http_options = base_http_options
@@ -641,11 +614,8 @@ def test_before_model_callback_does_not_mutate_content_config_in_place(
     ctx.session.id = "sess-1"
     plugin.before_model_callback(ctx, llm_request)
 
-    # The plugin's base object and its headers are untouched...
-    assert plugin.content_config.http_options is base_http_options
     assert base_http_options.headers is base_headers
     assert "X-Agent-Session-Id" not in base_headers
-    # ...while the session id lands on the fresh per-request http_options.
     assert llm_request.config.http_options is not base_http_options
     assert llm_request.config.http_options.headers["X-Agent-Session-Id"] == "sess-1"
 
@@ -661,7 +631,7 @@ def test_before_model_callback_config_none_raises_when_required(mock_genai_modul
     llm_request = MagicMock()
     llm_request.config = None
 
-    with pytest.raises(SwitchTrustGuardrailsError, match="no http_options"):
+    with pytest.raises(SwitchTrustGuardrailsError, match="no config"):
         plugin.before_model_callback(ctx, llm_request)
 
 
@@ -680,9 +650,7 @@ def test_before_model_callback_config_none_best_effort(mock_genai_modules):
     assert plugin.before_model_callback(ctx, llm_request) is None
 
 
-def test_before_model_callback_http_options_none_raises_when_required(
-    mock_genai_modules,
-):
+def test_before_model_callback_sets_gateway_base_url(mock_genai_modules):
     plugin = ADKGuardrailsPlugin(
         gateway_url="https://api.switchagents.ai",
         api_key="grl_sk_test",
@@ -693,16 +661,23 @@ def test_before_model_callback_http_options_none_raises_when_required(
     llm_request = MagicMock()
     llm_request.config.http_options = None
 
-    with pytest.raises(SwitchTrustGuardrailsError, match="no http_options"):
-        plugin.before_model_callback(ctx, llm_request)
+    plugin.before_model_callback(ctx, llm_request)
+
+    http_options = llm_request.config.http_options
+    assert http_options.base_url == "https://api.switchagents.ai/gemini/"
+    assert http_options.headers["X-FlintAI-API-Key"] == "grl_sk_test"
 
 
-def test_before_model_callback_http_options_none_best_effort(mock_genai_modules):
+@pytest.mark.parametrize("require_guardrails", [None, False])
+def test_before_model_callback_routes_request_without_http_options(
+    mock_genai_modules, require_guardrails
+):
+    """The callback alone routes traffic; the agent needs no http_options."""
     plugin = ADKGuardrailsPlugin(
         gateway_url="https://api.switchagents.ai",
         api_key="grl_sk_test",
         llm_api_key="AIzaSy_test",
-        require_guardrails=False,
+        require_guardrails=require_guardrails,
     )
     ctx = MagicMock()
     ctx.session.id = "sess-abc-123"
@@ -710,6 +685,22 @@ def test_before_model_callback_http_options_none_best_effort(mock_genai_modules)
     llm_request.config.http_options = None
 
     assert plugin.before_model_callback(ctx, llm_request) is None
+
+    http_options = llm_request.config.http_options
+    assert http_options.base_url == "https://api.switchagents.ai/gemini/"
+    assert http_options.headers["X-LLM-API-Key"] == "AIzaSy_test"
+    assert http_options.headers["X-Agent-Session-Id"] == "sess-abc-123"
+
+
+def test_before_model_callback_without_gateway_config_leaves_request_alone(
+    caplog,
+):
+    plugin = ADKGuardrailsPlugin(require_guardrails=False)
+    llm_request = MagicMock()
+    original = llm_request.config.http_options
+
+    assert plugin.before_model_callback(MagicMock(), llm_request) is None
+    assert llm_request.config.http_options is original
 
 
 def test_before_model_callback_headers_none(mock_genai_modules):
@@ -854,14 +845,9 @@ def test_adk_plugin_from_env_vars(mock_genai_modules, monkeypatch):
     monkeypatch.setenv("FLINTAI_LLM_API_KEY", "env-llm-key")
     plugin = ADKGuardrailsPlugin()
     assert plugin.content_config is not None
-    assert (
-        plugin.content_config.http_options.base_url
-        == "https://guardrails.env.com/gemini/"
-    )
-    assert (
-        plugin.content_config.http_options.headers["X-FlintAI-API-Key"] == "env-api-key"
-    )
-    assert plugin.content_config.http_options.headers["X-LLM-API-Key"] == "env-llm-key"
+    assert plugin._base_url == "https://guardrails.env.com/gemini/"
+    assert plugin._base_headers["X-FlintAI-API-Key"] == "env-api-key"
+    assert plugin._base_headers["X-LLM-API-Key"] == "env-llm-key"
 
 
 # ---------------------------------------------------------------------------

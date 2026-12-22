@@ -3,12 +3,9 @@
 ## Supported Versions
 
 Switch Trust SDK is currently in active development. Security fixes are applied to
-the latest released version on PyPI.
-
-| Version | Supported |
-| ------- | --------- |
-| `switch-trust-sdk-py` 1.1.x | ✅ |
-| `flintai-sdk-py` (retired name, 1.0.x) | ❌ |
+the latest released version of `switch-trust-sdk-py` on PyPI. The retired
+`flintai-sdk-py` package is not supported; this repository's tags `v1.0.0` to
+`v1.0.2` are its releases.
 
 ## Reporting a Vulnerability
 
@@ -27,9 +24,15 @@ When reporting, please include as much of the following as possible:
 - Affected version(s)
 - Any suggested remediation
 
-We will acknowledge receipt of your report and work with you on a coordinated
-disclosure. Please give us a reasonable amount of time to address the issue
-before any public disclosure.
+## What to expect
+
+- We aim to acknowledge your report within 3 business days and to send an
+  initial assessment within 10 business days.
+- For a confirmed vulnerability we publish a GitHub security advisory, request a
+  CVE where one is warranted, add a Security entry to `CHANGELOG.md`, and credit
+  you unless you prefer not to be named.
+- We will agree a disclosure date with you, normally within 90 days of our
+  initial assessment. Please don't disclose the issue publicly before then.
 
 ## Scope
 

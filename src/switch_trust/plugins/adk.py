@@ -62,6 +62,8 @@ class ADKGuardrailsPlugin(SwitchTrustPlugin):
     ) -> None:
         self._user_content_config = content_config
         self.content_config: Any = None
+        self._base_url: str | None = None
+        self._base_headers: dict[str, str] | None = None
         if dangerously_disable_guardrails:
             if require_guardrails is True:
                 raise ValueError(
@@ -86,27 +88,22 @@ class ADKGuardrailsPlugin(SwitchTrustPlugin):
     def _build_content_config(self, config: GuardrailsConfig) -> None:
         from google.genai.types import (  # noqa: PLC0415 - optional extra
             GenerateContentConfig,
-            HttpOptions,
         )
 
         # Snapshot base headers at build time so each request can rebuild from a
         # known-good baseline instead of the previous request's dict.
         self._base_headers = dict(config.headers)
-
-        http_options = HttpOptions(
-            base_url=config.base_url.rstrip("/") + "/",
-            headers=dict(config.headers),
-        )
+        # Routing and headers are applied per request in before_model_callback:
+        # google-adk 2.6+ rejects http_options.base_url on an agent's
+        # generate_content_config, and headers there would reach the model
+        # unrouted if the callback were not wired.
+        self._base_url = config.base_url.rstrip("/") + "/"
 
         if self._user_content_config is not None:
-            # Clone so a config reused across agents/sessions isn't mutated.
-            clone = copy.copy(self._user_content_config)
-            clone.http_options = http_options
-            self.content_config = clone
+            # Clone so a config reused across agents/sessions isn't shared.
+            self.content_config = copy.copy(self._user_content_config)
         else:
-            self.content_config = GenerateContentConfig(
-                http_options=http_options,
-            )
+            self.content_config = GenerateContentConfig()
 
     def on_init(self, client: SwitchTrustClient) -> None:
         if self._require_guardrails is None:
@@ -123,39 +120,30 @@ class ADKGuardrailsPlugin(SwitchTrustPlugin):
             self._build_content_config(self._config)
 
     def before_model_callback(self, callback_context: Any, llm_request: Any) -> None:
-        """Inject agent identity, session ID and turn ID as request headers.
+        """Route the request through the gateway and inject identity headers.
 
-        Fails closed (symmetric with the LangChain middleware's header
-        injection): if the request's header dict cannot be located — ``config``
-        or ``http_options`` is missing — identity/session headers would be
-        silently dropped, so this raises ``SwitchTrustGuardrailsError`` when
-        guardrails are required. Pass ``require_guardrails=False`` for
-        best-effort behavior.
+        Sets the gateway ``base_url`` plus agent identity, session ID and turn
+        ID headers on the per-request ``http_options``. Fails closed: if the
+        request has no ``config`` to carry them, traffic would bypass the
+        gateway, so this raises ``SwitchTrustGuardrailsError`` when guardrails
+        are required. Pass ``require_guardrails=False`` for best-effort behavior.
         """
         require = effective_require_guardrails(self._require_guardrails)
         config = llm_request.config
-        if config is None or getattr(config, "http_options", None) is None:
+        if config is None or self._base_url is None or self._base_headers is None:
             if require:
                 raise SwitchTrustGuardrailsError(
-                    "Cannot inject guardrails identity/session headers: the ADK "
-                    "llm_request has no http_options. Pass the plugin's "
-                    "content_config to the Agent (generate_content_config=...), "
-                    "or set require_guardrails=False for best-effort operation."
+                    "Cannot route the ADK request through the guardrails gateway: "
+                    "the llm_request has no config or the plugin has no gateway "
+                    "configuration. Set require_guardrails=False for best-effort "
+                    "operation."
                 )
-            logger.debug("llm request config doesn't contain http_options struct")
+            logger.debug("skipping guardrails routing: no request config or gateway")
             return None
 
-        http_options = config.http_options
-
         # Rebuild request headers from the build-time snapshot so identity/session
-        # values from a prior turn can't leak in on a reused/shared config. Fall
-        # back to the request's own headers only when there is no snapshot.
-        base = (
-            self._base_headers
-            if self._base_headers is not None
-            else (http_options.headers or {})
-        )
-        headers = dict(base)
+        # values from a prior turn can't leak in on a reused/shared config.
+        headers = dict(self._base_headers)
 
         if "X-Agent-Name" not in headers:
             agent_name = os.environ.get("AGENT_NAME")
@@ -193,13 +181,11 @@ class ADKGuardrailsPlugin(SwitchTrustPlugin):
             if isinstance(turn_id, str) and turn_id:
                 headers["X-Agent-Turn-Id"] = turn_id
 
+        from google.genai.types import HttpOptions  # noqa: PLC0415 - optional extra
+
         # Assign a fresh http_options to the per-request config; mutating the
         # shared one would leak identity/session across interleaved turns.
-        request_http_options = type(http_options)(
-            base_url=getattr(http_options, "base_url", None),
-            headers=headers,
-        )
-        config.http_options = request_http_options
+        config.http_options = HttpOptions(base_url=self._base_url, headers=headers)
 
         return None
 
@@ -236,7 +222,7 @@ class ADKGuardrailsPlugin(SwitchTrustPlugin):
         if block_data is not None:
             logger.warning("Request blocked: %s", error)
 
-            metadata = None
+            metadata: dict[str, Any] | None = None
             if block_data:
                 metadata = {
                     k: block_data[k]

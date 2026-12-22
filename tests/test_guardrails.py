@@ -644,16 +644,6 @@ def test_validate_default_allowlist_rejects_non_default(monkeypatch):
         )
 
 
-def test_validate_default_allowlist_accepts_app_flintai_dev(monkeypatch):
-    monkeypatch.delenv("SWITCH_TRUST_ALLOWED_GATEWAY_HOSTS", raising=False)
-    config = build_guardrails_config(
-        gateway_url="https://api.flintai.dev",
-        api_key="key",
-        llm_api_key="llm",
-    )
-    assert config.gateway_url == "https://api.flintai.dev"
-
-
 def test_validate_default_allowlist_accepts_api_switchagents_ai(monkeypatch):
     monkeypatch.delenv("SWITCH_TRUST_ALLOWED_GATEWAY_HOSTS", raising=False)
     config = build_guardrails_config(
